@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مَعالِم</title>
+<link rel="manifest" href="manifest.json">
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Readex+Pro:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f7f8;--card:#fff;--ink:#14323a;--accent:#0f6e80}
+[data-time=fajr]{--bg:#141b3a;--card:#1f2850;--ink:#e9ecfb;--accent:#e6a5b8}
+[data-time=maghrib]{--bg:#2b1b2e;--card:#3c2740;--ink:#fbeee6;--accent:#f0a860}
+[data-time=night]{--bg:#0b1216;--card:#142127;--ink:#dfeaec;--accent:#6fc3d1}
+body{margin:0 auto;max-width:36rem;padding:1rem;background:var(--bg);color:var(--ink);font-family:"Readex Pro",sans-serif;line-height:1.9}
+h1{color:var(--accent);margin:0}
+select,button{font:inherit;background:var(--card);color:var(--ink);border:1px solid var(--accent);border-radius:.6rem;padding:.4rem .8rem;cursor:pointer}
+select{width:100%}
+#map{position:sticky;top:0;background:var(--bg);display:flex;gap:.4rem;overflow-x:auto;padding:.6rem 0}
+#map button{white-space:nowrap}
+#map .on,.tabs .on{background:var(--accent);color:var(--bg)}
+article{background:var(--card);border-radius:1rem;padding:1rem;margin:.7rem 0}
+.q{font-family:"Amiri Quran",serif;font-size:1.7rem;line-height:2.6;margin:0;cursor:pointer}
+.n{color:var(--accent);font-size:1rem}
+.t{white-space:pre-wrap;max-height:18rem;overflow:auto}
+.tabs{display:flex;gap:.4rem;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<h1>مَعالِم</h1>
+<p>دوس على أي آية تفتح تفسيرها.</p>
+<select id="sel" aria-label="اختار السورة"></select>
+<nav id="map"></nav>
+<main id="list">بيحمّل...</main>
+<script>
+const Q="https://cdn.jsdelivr.net/npm/quran-json@3.1.2/dist/chapters/";
+const T="https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/";
+const TF=[["الميسر","ar-tafsir-muyassar"],["السعدي","ar-tafseer-al-saddi"],["ابن كثير","ar-tafsir-ibn-kathir"]];
+// محطات: [أول آية, العنوان]
+const MAP={1:[[1,"الثناء"],[5,"العهد"],[6,"الدعاء"]],67:[[1,"قدرة الله"],[6,"مصير المكذبين"],[12,"الخشية والنعم"],[16,"تحذير وتأمل"],[23,"النعم والبعث"]],93:[[1,"الطمأنة"],[6,"تذكّر النعم"],[9,"رد الجميل"]]};
+const $=id=>document.getElementById(id),cache={};
+const get=u=>cache[u]||(cache[u]=fetch(u).then(r=>{if(!r.ok)throw 0;return r.json()}).catch(e=>{delete cache[u];throw e}));
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
+const h=new Date().getHours();
+document.documentElement.dataset.time=h>=4&&h<7?"fajr":h>=7&&h<17?"day":h>=17&&h<19?"maghrib":"night";
+let current=0;
+async function open(n){
+const id=++current;$("list").textContent="بيحمّل...";$("map").replaceChildren();
+try{localStorage.setItem("surah",n)}catch(e){}
+try{
+const s=await get(Q+n+".json");if(id!==current)return;
+$("list").replaceChildren();
+s.verses.forEach(v=>{
+const a=el("article");a.id="a"+v.id;
+const p=el("p",v.text+" ","q");p.append(el("span","("+v.id.toLocaleString("ar-EG")+")","n"));
+p.tabIndex=0;p.setAttribute("role","button");
+const box=el("div");box.hidden=true;
+const tabs=el("div",null,"tabs"),out=el("div",null,"t");let want=0;
+TF.forEach(([name,key],i)=>{const b=el("button",name);b.onclick=async()=>{
+const w=++want;[...tabs.children].forEach((c,j)=>c.classList.toggle("on",i===j));out.textContent="بيحمّل...";
+try{const d=await get(T+key+"/"+n+".json");const list=Array.isArray(d)?d:d.ayahs;const x=list.find(y=>y.ayah===v.id);if(w===want)out.textContent=x?x.text:"مفيش تفسير للآية دي في المصدر."}
+catch(e){if(w===want)out.textContent="التفسير ما اتحمّلش، اتأكد من النت وجرب تاني."}};tabs.append(b)});
+box.append(tabs,out);
+const toggle=()=>{box.hidden=!box.hidden;if(!box.hidden&&!want)tabs.firstChild.click()};
+p.onclick=toggle;p.onkeydown=e=>{if(e.key==="Enter")toggle()};
+a.append(p,box);$("list").append(a)});
+(MAP[n]||[]).forEach(([from,title])=>{const b=el("button",title);b.onclick=()=>{[...$("map").children].forEach(c=>c.classList.toggle("on",c===b));$("a"+from).scrollIntoView({behavior:"smooth"})};$("map").append(b)});
+}catch(e){if(id===current)$("list").textContent="السورة ما اتحمّلتش، اتأكد من النت وجرب تاني."}
+}
+get(Q+"index.json").then(l=>{
+l.forEach(s=>{const o=el("option",s.id+". "+s.name+(MAP[s.id]?" (فيها خريطة)":""));o.value=s.id;$("sel").append(o)});
+let n=1;try{n=localStorage.getItem("surah")||1}catch(e){}
+$("sel").value=n;$("sel").onchange=()=>open(+$("sel").value);open(+n);
+}).catch(()=>$("list").textContent="ما قدرناش نحمّل البيانات، اتأكد من النت واعمل refresh.");
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
